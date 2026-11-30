@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFile } = require("node:child_process");
 
 const {
   ActionRowBuilder,
@@ -151,6 +152,39 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isChatInputCommand() && interaction.commandName === "securlycheck") {
+    const input = interaction.options.getString("url", true).trim();
+    let host;
+    try {
+      host = new URL(input.includes("://") ? input : "https://" + input).hostname;
+    } catch (e) {
+      await interaction.reply({ content: "Give me a valid URL or domain, e.g. `itcode.vip`.", ephemeral: true });
+      return;
+    }
+    await interaction.deferReply();
+    execFile("/home/ubuntu/.lstmp/check_securly.sh", [host], { timeout: 20000 }, async (err, stdout) => {
+      try {
+        const line = String(stdout || "").trim();
+        if (!line || /\(no response\)/i.test(line)) {
+          await interaction.editReply(`\`${host}\` — Securly returned no category (uncategorized / never crawled).`);
+          return;
+        }
+        const proxy = /PROXY-FLAGGED/i.test(line);
+        const m = line.match(/cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)(?:\s+<<<.*)?$/i);
+        const cats = m ? m[3].trim() : line;
+        const hex = m ? m[2] : "";
+        const embed = new EmbedBuilder()
+          .setTitle(`Securly category — ${host}`)
+          .setDescription(`**Category:** ${cats}${hex ? `\n**categoryid:** \`${hex}\`` : ""}\n${proxy ? "⛔ **Proxy-flagged (Anonymous Proxies — blocked)**" : "✅ Not proxy-flagged"}`)
+          .setColor(proxy ? 0xe01e37 : 0x2ecc71);
+        await interaction.editReply({ embeds: [embed] });
+      } catch (e2) {
+        await interaction.editReply(`Error checking \`${host}\`.`);
+      }
+    });
+    return;
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === "panel") {
     const subcommand = interaction.options.getSubcommand();
 

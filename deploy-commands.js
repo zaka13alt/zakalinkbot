@@ -92,11 +92,28 @@ const categoryCommand = new SlashCommandBuilder()
       )
   );
 
+const securlycheckCommand = new SlashCommandBuilder()
+  .setName("securlycheck")
+  .setDescription("Check how Securly categorizes a URL (flags Anonymous Proxies).")
+  .setDMPermission(true)
+  .addStringOption((option) =>
+    option
+      .setName("url")
+      .setDescription("The URL or domain to check, e.g. itcode.vip")
+      .setRequired(true)
+  );
+
 const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
 
-rest.put(
-  Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-  { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON()] }
-)
-  .then(() => console.log("Registered /panel, /help and /category."))
+Promise.all([
+  rest.put(
+    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
+    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON()] }
+  ),
+  rest.put(
+    Routes.applicationCommands(CLIENT_ID),
+    { body: [securlycheckCommand.toJSON()] }
+  )
+])
+  .then(() => console.log("Registered guild /panel /help /category /securlycheck + GLOBAL /securlycheck (DM-enabled)."))
   .catch(console.error);
