@@ -16,7 +16,7 @@ declare -A REGIONS=(
   [uk]="67.226.223.10 67.226.223.100"
 )
 declare -A BITS=(
-  [0x1]="Search Engines" [0x8]="Inappropriate Adult Content" [0x10]="Drugs/Alcohol"
+  [0x1]="Search Engines" [0x2]="YouTube" [0x8]="Inappropriate Adult Content" [0x10]="Drugs/Alcohol"
   [0x20]="Gambling" [0x40]="Other Adult Content" [0x80]="Social Media"
   [0x100]="Anonymous Proxies" [0x200]="Chat/Messaging" [0x2000]="Social Networking"
   [0x4000]="Web Ads" [0x8000]="Streaming Media" [0x10000]="Games"
