@@ -226,21 +226,43 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
     await interaction.deferReply();
-    execFile("/home/ubuntu/.lstmp/check_securly.sh", [host], { timeout: 20000 }, async (err, stdout) => {
+    execFile("/home/ubuntu/.lstmp/check_securly.sh", [host], { timeout: 60000 }, async (err, stdout) => {
       try {
-        const line = String(stdout || "").trim();
-        if (!line || /\(no response\)/i.test(line)) {
-          await interaction.editReply(`\`${host}\` — Securly returned no category (uncategorized / never crawled).`);
+        const names = { "us-east": "US-East", "us-west": "US-West", "us-east-2": "US-East-2", "canada": "Canada", "uk": "UK" };
+        const order = ["us-east", "us-west", "us-east-2", "canada", "uk"];
+        const byRegion = {};
+        let anyProxy = false, anyData = false;
+        for (const raw of String(stdout || "").split("\n")) {
+          const l = raw.trim();
+          if (!l) continue;
+          const m = l.match(/^(us-east-2|us-east|us-west|canada|uk)\s+cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)(\s+<<<\s*PROXY-FLAGGED.*)?$/i);
+          const nr = l.match(/^(us-east-2|us-east|us-west|canada|uk)\s+\S+\s+\(no response\)/i);
+          if (m) {
+            const proxy = /PROXY-FLAGGED/i.test(l);
+            if (proxy) anyProxy = true;
+            anyData = true;
+            byRegion[m[1]] = { cats: m[4].trim(), hex: m[3], proxy };
+          } else if (nr) {
+            byRegion[nr[1]] = null;
+          }
+        }
+        if (!anyData) {
+          await interaction.editReply(`\`${host}\` — Securly returned no category in any region (uncategorized / never crawled).`);
           return;
         }
-        const proxy = /PROXY-FLAGGED/i.test(line);
-        const m = line.match(/cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)(?:\s+<<<.*)?$/i);
-        const cats = m ? m[3].trim() : line;
-        const hex = m ? m[2] : "";
+        const desc = order
+          .filter((r) => r in byRegion)
+          .map((r) => {
+            const v = byRegion[r];
+            if (!v) return `**${names[r]}:** — (no response)`;
+            return `**${names[r]}:** ${v.cats}${v.proxy ? " ⛔" : ""}`;
+          })
+          .join("\n");
         const embed = new EmbedBuilder()
           .setTitle(`Securly category — ${host}`)
-          .setDescription(`**Category:** ${cats}${hex ? `\n**categoryid:** \`${hex}\`` : ""}\n${proxy ? "⛔ **Proxy-flagged (Anonymous Proxies — blocked)**" : "✅ Not proxy-flagged"}`)
-          .setColor(proxy ? 0xe01e37 : 0x2ecc71);
+          .setDescription(desc)
+          .setColor(anyProxy ? 0xe01e37 : 0x2ecc71)
+          .setFooter({ text: "Per-region Securly category DB · ⛔ = Anonymous Proxies bit (blocked)" });
         await interaction.editReply({ embeds: [embed] });
       } catch (e2) {
         await interaction.editReply(`Error checking \`${host}\`.`);
