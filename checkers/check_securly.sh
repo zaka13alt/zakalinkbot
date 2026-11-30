@@ -22,6 +22,10 @@ declare -A BITS=(
   [0x4000]="Web Ads" [0x8000]="Streaming Media" [0x10000]="Games"
   [0x880000]="Education" [0x40000000000]="Shopping" [0x80000000]="Reference"
 )
+# categories a typical school Securly policy blocks (YouTube, proxies, social, games,
+# streaming, adult, drugs, gambling, chat). Everything else (education/search/reference/
+# shopping/ads/uncategorized) -> likely unblocked.
+BLOCKED_MASK=$(( 0x2 | 0x8 | 0x10 | 0x20 | 0x40 | 0x80 | 0x100 | 0x200 | 0x2000 | 0x8000 | 0x10000 ))
 for d in "$@"; do
   for r in "${ORDER[@]}"; do
     c=""
@@ -34,7 +38,8 @@ for d in "$@"; do
     hex=$(printf "0x%x" "$c")
     tags=""
     for b in "${!BITS[@]}"; do (( c & b )) && tags+="${BITS[$b]} "; done
-    (( c & 0x100 )) && flag="  <<< PROXY-FLAGGED" || flag=""
-    printf "  %-10s cid=%-13s %-12s %s%s\n" "$r" "$c" "$hex" "${tags:-uncategorized}" "$flag"
+    if (( c & BLOCKED_MASK )); then verdict="likely blocked"; else verdict="likely unblocked"; fi
+    (( c & 0x100 )) && pflag="  (proxy)" || pflag=""
+    printf "  %-10s cid=%-13s %-12s %-28s => %s%s\n" "$r" "$c" "$hex" "${tags:-uncategorized}" "$verdict" "$pflag"
   done
 done

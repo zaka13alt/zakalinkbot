@@ -231,17 +231,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const names = { "us-east": "US-East", "us-west": "US-West", "us-east-2": "US-East-2", "canada": "Canada", "uk": "UK" };
         const order = ["us-east", "us-west", "us-east-2", "canada", "uk"];
         const byRegion = {};
-        let anyProxy = false, anyData = false;
+        let anyBlocked = false, anyData = false;
         for (const raw of String(stdout || "").split("\n")) {
           const l = raw.trim();
           if (!l) continue;
-          const m = l.match(/^(us-east-2|us-east|us-west|canada|uk)\s+cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)(\s+<<<\s*PROXY-FLAGGED.*)?$/i);
+          const m = l.match(/^(us-east-2|us-east|us-west|canada|uk)\s+cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)\s+=>\s+(likely blocked|likely unblocked)(\s+\(proxy\))?\s*$/i);
           const nr = l.match(/^(us-east-2|us-east|us-west|canada|uk)\s+\S+\s+\(no response\)/i);
           if (m) {
-            const proxy = /PROXY-FLAGGED/i.test(l);
-            if (proxy) anyProxy = true;
+            const blocked = /blocked/i.test(m[5]);
+            const proxy = !!m[6];
+            if (blocked) anyBlocked = true;
             anyData = true;
-            byRegion[m[1]] = { cats: m[4].trim(), hex: m[3], proxy };
+            byRegion[m[1]] = { cats: m[4].trim(), blocked, proxy };
           } else if (nr) {
             byRegion[nr[1]] = null;
           }
@@ -255,14 +256,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
           .map((r) => {
             const v = byRegion[r];
             if (!v) return `**${names[r]}:** — (no response)`;
-            return `**${names[r]}:** ${v.cats}${v.proxy ? " ⛔" : ""}`;
+            const mark = v.blocked ? "⛔ likely blocked" : "✅ likely unblocked";
+            return `**${names[r]}:** ${v.cats} — ${mark}${v.proxy ? " (proxy)" : ""}`;
           })
           .join("\n");
         const embed = new EmbedBuilder()
           .setTitle(`Securly category — ${host}`)
           .setDescription(desc)
-          .setColor(anyProxy ? 0xe01e37 : 0x2ecc71)
-          .setFooter({ text: "Per-region Securly category DB · ⛔ = Anonymous Proxies bit (blocked)" });
+          .setColor(anyBlocked ? 0xe01e37 : 0x2ecc71)
+          .setFooter({ text: "verdict = typical school policy (blocks YouTube/proxy/social/games/streaming/adult/etc.)" });
         await interaction.editReply({ embeds: [embed] });
       } catch (e2) {
         await interaction.editReply(`Error checking \`${host}\`.`);
