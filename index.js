@@ -165,16 +165,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
     execFile("/home/ubuntu/.lstmp/v/bin/python", ["/home/ubuntu/.lstmp/check_url.py", host], { timeout: 30000 }, async (err, stdout) => {
       try {
         const line = String(stdout || "").trim();
-        const m = line.match(/cat\s+(\d+)\s+(.+?)\s+(allowed|blocked)\s*$/i);
+        const m = line.match(/cat\s+(\d+)\s+(.+?)\s+(EXPLICITLY ALLOWED|\*\* BLOCKED \*\*|~school-hours only|allowed)\s*$/i);
         if (!m) {
-          await interaction.editReply(`\`${host}\` — Lightspeed returned no category.`);
+          await interaction.editReply(`\`${host}\` — Lightspeed returned no category (uncategorized / timeout).`);
           return;
         }
-        const blocked = m[3].toLowerCase() === "blocked";
+        const status = m[3].trim();
+        let verdict, color;
+        if (/BLOCKED/i.test(status)) { verdict = "⛔ Blocked"; color = 0xe01e37; }
+        else if (/school-hours/i.test(status)) { verdict = "🕘 Blocked during school hours"; color = 0xf39c12; }
+        else if (/EXPLICITLY/i.test(status)) { verdict = "✅ Explicitly allowed"; color = 0x2ecc71; }
+        else { verdict = "✅ Allowed"; color = 0x2ecc71; }
         const embed = new EmbedBuilder()
           .setTitle(`Lightspeed category — ${host}`)
-          .setDescription(`**Category:** ${m[2].trim()} (cat ${m[1]})\n${blocked ? "⛔ **Blocked**" : "✅ Allowed"}`)
-          .setColor(blocked ? 0xe01e37 : 0x2ecc71);
+          .setDescription(`**Category:** ${m[2].trim()} (cat ${m[1]})\n${verdict}`)
+          .setColor(color);
         await interaction.editReply({ embeds: [embed] });
       } catch (e2) {
         await interaction.editReply(`Error checking \`${host}\`.`);
