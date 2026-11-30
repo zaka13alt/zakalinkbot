@@ -152,6 +152,37 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isChatInputCommand() && interaction.commandName === "lightspeedcheck") {
+    const input = interaction.options.getString("url", true).trim();
+    let host;
+    try {
+      host = new URL(input.includes("://") ? input : "https://" + input).hostname;
+    } catch (e) {
+      await interaction.reply({ content: "Give me a valid URL or domain, e.g. `itcode.vip`.", ephemeral: true });
+      return;
+    }
+    await interaction.deferReply();
+    execFile("/home/ubuntu/.lstmp/v/bin/python", ["/home/ubuntu/.lstmp/check_url.py", host], { timeout: 30000 }, async (err, stdout) => {
+      try {
+        const line = String(stdout || "").trim();
+        const m = line.match(/cat\s+(\d+)\s+(.+?)\s+(allowed|blocked)\s*$/i);
+        if (!m) {
+          await interaction.editReply(`\`${host}\` — Lightspeed returned no category.`);
+          return;
+        }
+        const blocked = m[3].toLowerCase() === "blocked";
+        const embed = new EmbedBuilder()
+          .setTitle(`Lightspeed category — ${host}`)
+          .setDescription(`**Category:** ${m[2].trim()} (cat ${m[1]})\n${blocked ? "⛔ **Blocked**" : "✅ Allowed"}`)
+          .setColor(blocked ? 0xe01e37 : 0x2ecc71);
+        await interaction.editReply({ embeds: [embed] });
+      } catch (e2) {
+        await interaction.editReply(`Error checking \`${host}\`.`);
+      }
+    });
+    return;
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === "securlycheck") {
     const input = interaction.options.getString("url", true).trim();
     let host;
