@@ -151,6 +151,34 @@ client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
 });
 
+// Serialize headless-browser scans: never run more than one Chromium at a time.
+let __lsAiChain = Promise.resolve();
+function runLsAiCheck(url) {
+  const job = __lsAiChain.then(
+    () =>
+      new Promise((resolve) => {
+        execFile(
+          "/usr/bin/node",
+          ["/opt/ls-ai-check/runner.js", url],
+          { timeout: 75000, maxBuffer: 2 * 1024 * 1024 },
+          (err, stdout) => {
+            let res = null;
+            try {
+              const last = String(stdout || "").trim().split("\n").filter(Boolean).pop() || "{}";
+              res = JSON.parse(last);
+            } catch (e) {
+              res = null;
+            }
+            if (!res) res = { error: err && err.killed ? "timeout" : "no output" };
+            resolve(res);
+          }
+        );
+      })
+  );
+  __lsAiChain = job.catch(() => {});
+  return job;
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isChatInputCommand() && interaction.commandName === "lightspeedcheck") {
     const input = interaction.options.getString("url", true).trim();
@@ -218,6 +246,57 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.editReply(`Error checking \`${host}\`.`);
       }
     });
+    return;
+  }
+
+  if (interaction.isChatInputCommand() && interaction.commandName === "lightspeedaicheck") {
+    const input = interaction.options.getString("url", true).trim();
+    let url, host;
+    try {
+      const u = new URL(input.includes("://") ? input : "https://" + input);
+      if (!/^https?:$/.test(u.protocol)) throw new Error("proto");
+      url = u.toString();
+      host = u.hostname;
+    } catch (e) {
+      await interaction.reply({ content: "Give me a valid http(s) URL, e.g. `https://itcode.vip`.", ephemeral: true });
+      return;
+    }
+    await interaction.deferReply();
+    try {
+      const r = await runLsAiCheck(url);
+      if (!r || r.error) {
+        await interaction.editReply(`\`${host}\` — on-device scan failed (${(r && r.error) || "no result"}).`);
+        return;
+      }
+      const p = r.proxy || {};
+      const g = r.game || {};
+      const dets = (p.triggeredDetectors || []).slice(0, 10).join(", ");
+      let verdict, color;
+      if (p.detected) {
+        verdict = "⛔ Flagged as **PROXY** by Lightspeed's on-device detector";
+        color = 0xe01e37;
+      } else if (g.detected) {
+        verdict = "🎮 Flagged as **GAMES** by Lightspeed's on-device detector";
+        color = 0xf39c12;
+      } else {
+        verdict = "✅ Not flagged by Lightspeed's on-device detector";
+        color = 0x2ecc71;
+      }
+      const desc =
+        `${verdict}\n` +
+        `**Proxy:** ${p.detected ? "yes" : "no"} · confidence ${p.confidence || 0} (${p.level || "none"})` +
+        (dets ? `\n**Triggered:** ${dets}` : "") +
+        `\n**Games:** ${g.detected ? "yes" : "no"} · score ${g.score || 0}`;
+      const embed = new EmbedBuilder()
+        .setTitle(`Lightspeed on-device scan — ${host}`)
+        .setURL(url)
+        .setDescription(desc)
+        .setFooter({ text: "Rendered headless; reflects client-side heuristics, not the category DB." })
+        .setColor(color);
+      await interaction.editReply({ embeds: [embed] });
+    } catch (e2) {
+      await interaction.editReply(`Error scanning \`${host}\`.`);
+    }
     return;
   }
 

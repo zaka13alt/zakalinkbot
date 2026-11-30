@@ -114,17 +114,28 @@ const lightspeedcheckCommand = new SlashCommandBuilder()
       .setRequired(true)
   );
 
+const lightspeedaicheckCommand = new SlashCommandBuilder()
+  .setName("lightspeedaicheck")
+  .setDescription("Run Lightspeed's on-device detector against a URL in a headless browser.")
+  .setDMPermission(true)
+  .addStringOption((option) =>
+    option
+      .setName("url")
+      .setDescription("The full URL to render and scan, e.g. https://itcode.vip")
+      .setRequired(true)
+  );
+
 const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
 
 Promise.all([
   rest.put(
     Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON()] }
+    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON()] }
   ),
   rest.put(
     Routes.applicationCommands(CLIENT_ID),
-    { body: [securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON()] }
+    { body: [securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON()] }
   )
 ])
-  .then(() => console.log("Registered guild /panel /help /category /securlycheck + GLOBAL /securlycheck /lightspeedcheck (DM-enabled)."))
+  .then(() => console.log("Registered guild /panel /help /category /securlycheck + GLOBAL /securlycheck /lightspeedcheck /lightspeedaicheck (DM-enabled)."))
   .catch(console.error);
