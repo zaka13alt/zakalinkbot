@@ -7,6 +7,7 @@ const DIR = __dirname;
 const ggcats = JSON.parse(fs.readFileSync(path.join(DIR, "goguardian.json"), "utf8"));
 const bcats = JSON.parse(fs.readFileSync(path.join(DIR, "blocksi.json"), "utf8"));
 const lscats = JSON.parse(fs.readFileSync(path.join(DIR, "lanschool.json"), "utf8"));
+const scats = JSON.parse(fs.readFileSync(path.join(DIR, "senso.json"), "utf8"));
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 const TIMEOUT = 15000;
@@ -100,9 +101,19 @@ async function lanschool(url) {
   } catch (e) { return { filter: "Lanschool", category: "(error)", blocked: null }; }
 }
 
+async function senso(url) {
+  try {
+    const arr = await (await fetchT("https://filtering.senso.cloud/filter/lookup?url=https://" + clean(url))).json();
+    const names = []; let blocked = false;
+    for (const c of arr) { if (scats[c]) { names.push(scats[c][0]); if (scats[c][1]) blocked = true; } }
+    if (!names.length) return { filter: "Senso", category: "Uncategorized", blocked: true };
+    return { filter: "Senso", category: [...new Set(names)].join(", "), blocked };
+  } catch (e) { return { filter: "Senso", category: "(error)", blocked: null }; }
+}
+
 (async () => {
   const url = process.argv[2];
   if (!url) { console.error("usage: check_filters.js <url>"); process.exit(1); }
-  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url)]);
+  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url)]);
   process.stdout.write(JSON.stringify(results) + "\n");
 })().catch((e) => { console.error(JSON.stringify([{ filter: "fatal", category: String(e && e.message || e), blocked: null }])); process.exit(1); });

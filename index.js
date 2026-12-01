@@ -341,10 +341,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const line = (filter, cat, blocked) =>
       `${blocked === true ? "⛔" : blocked === false ? "✅" : "▪️"} **${filter}:** ${cat}`;
     try {
-      const [securlyOut, lsOut, filtersOut, aiRes] = await Promise.all([
+      const [securlyOut, lsOut, filtersOut, ciscoOut, aiRes] = await Promise.all([
         run("/home/ubuntu/.lstmp/check_securly.sh", [host], 60000),
         run("/home/ubuntu/.lstmp/v/bin/python", ["/home/ubuntu/.lstmp/check_url.py", host], 30000),
         run("ip", ["netns", "exec", "mv", "node", "/home/ubuntu/.lstmp/filtercheck/check_filters.js", host], 45000),
+        run("node", ["/home/ubuntu/.lstmp/filtercheck/check_cisco.js", host], 95000),
         runLsAiCheck(url).catch(() => null),
       ]);
       const lines = [];
@@ -382,6 +383,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
       } catch (e) {
         lines.push(line("GoGuardian / Blocksi / Linewize / Lanschool", "(checker error)", null));
+      }
+
+      try {
+        const r = JSON.parse(ciscoOut.trim() || "{}");
+        if (r.filter) { if (r.blocked === true) anyBlocked = true; lines.push(line(r.filter, r.category, r.blocked)); }
+      } catch (e) {
+        lines.push(line("Cisco (Talos)", "(checker error)", null));
       }
 
       const embed = new EmbedBuilder()
