@@ -8,6 +8,7 @@ const ggcats = JSON.parse(fs.readFileSync(path.join(DIR, "goguardian.json"), "ut
 const bcats = JSON.parse(fs.readFileSync(path.join(DIR, "blocksi.json"), "utf8"));
 const lscats = JSON.parse(fs.readFileSync(path.join(DIR, "lanschool.json"), "utf8"));
 const scats = JSON.parse(fs.readFileSync(path.join(DIR, "senso.json"), "utf8"));
+const dcats = JSON.parse(fs.readFileSync(path.join(DIR, "deledao.json"), "utf8"));
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 const TIMEOUT = 15000;
@@ -120,9 +121,42 @@ async function senso(url) {
   } catch (e) { return { filter: "Senso", category: "(error)", blocked: null }; }
 }
 
+const DELEDAO_AUTH = "56afc0786f82c9e6fc4d49b5e63789dd";
+const dblock = {}; for (const id in dcats) dblock[dcats[id][0]] = dcats[id][1];
+async function deledao(url) {
+  try {
+    const host = clean(url);
+    const g = await (await fetchT("https://cc.deledao.com/GetCategory", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: "1.2", auth: DELEDAO_AUTH, hostlist: [host] }),
+    })).json();
+    const dcl = g.DomainCategoryList || [];
+    if (dcl.length && dcl[0].Cats && dcl[0].Cats[0] !== 0) {
+      const names = dcl[0].Cats.filter((c) => dcats[c]).map((c) => dcats[c][0]);
+      const blocked = dcl[0].Cats.some((c) => dcats[c] && dcats[c][1]);
+      return { filter: "Deledao", category: names.join(", ") || "cat " + dcl[0].Cats[0], blocked };
+    }
+    let text = "";
+    try {
+      const html = await (await fetchT("https://" + host)).text();
+      text = html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 8000);
+    } catch (e) {}
+    if (!text) return { filter: "Deledao", category: "Uncategorized", blocked: false };
+    const t = await (await fetchT("https://tx.deledao.com/GetTextCategory", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: "1.2", auth: DELEDAO_AUTH, url: "https://" + host, textArray: [{ text, lang: "en" }] }),
+    })).json();
+    const c = t.Results && t.Results[0] && t.Results[0].Categories && t.Results[0].Categories[0];
+    if (c && c.Label && c.Label !== "Unclassified") {
+      return { filter: "Deledao", category: c.Label + " (text " + Math.round(c.Prob * 100) + "%)", blocked: dblock[c.Label] !== undefined ? dblock[c.Label] : true };
+    }
+    return { filter: "Deledao", category: "Uncategorized", blocked: false };
+  } catch (e) { return { filter: "Deledao", category: "(error)", blocked: null }; }
+}
+
 (async () => {
   const url = process.argv[2];
   if (!url) { console.error("usage: check_filters.js <url>"); process.exit(1); }
-  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url)]);
+  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url)]);
   process.stdout.write(JSON.stringify(results) + "\n");
 })().catch((e) => { console.error(JSON.stringify([{ filter: "fatal", category: String(e && e.message || e), blocked: null }])); process.exit(1); });
