@@ -33,21 +33,30 @@ function decOpenSSL(b64, pw) {
   return Buffer.concat([dc.update(Buffer.from(ct)), dc.final()]).toString("utf8");
 }
 
+const GG_ORGRAND = process.env.GOGUARDIAN_ORGRAND || "ccajkibjnganmdhmmbnkljcnfhmkmopj";
+const GG_EXTVER = "4.0.7053.1";
+let ggTokenCache = process.env.GOGUARDIAN_TOKEN || null;
+async function ggToken() {
+  if (ggTokenCache) return ggTokenCache;
+  const r = await fetchT("https://extapi.goguardian.com/api/v1/ext/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", extensionversion: GG_EXTVER, accept: "*/*" },
+    body: JSON.stringify({ orgRands: [GG_ORGRAND] }),
+  });
+  const j = await r.json();
+  if (!j.compRandUuid) throw new Error("register: " + (j.message || "no token"));
+  ggTokenCache = j.compRandUuid;
+  return ggTokenCache;
+}
 async function goguardian(url) {
-  const tokenUrl = process.env.GOGUARDIAN_TOKEN_URL;
-  if (!tokenUrl) return { filter: "GoGuardian", category: "(no token configured)", blocked: null };
   try {
-    const pw = new TextEncoder().encode("59afe4da-9a47-4cff-b024-c9e8fab53eb1" + "82fdbf93-6361-454a-9460-e03bc2baaeff");
-    const blob = (await (await fetchT(tokenUrl + "?" + Date.now())).text()).trim();
-    const token = decOpenSSL(blob, pw);
-    const r = await fetchT("https://panther.goguardian.com/api/v2/categories", {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "extension-version": "4.1.210", "user-agent": UA, "content-type": "text/plain;charset=UTF-8", accept: "*/*", origin: "chrome-extension://haldlgldplgnggkjaafhelgiaglafanh" },
-      body: JSON.stringify({ cleanUrl: url.replace(/^https?:\/\//, ""), rawUrl: url }),
+    const tok = await ggToken();
+    const r = await fetchT("https://panther.goguardian.com/api/v1/ext/fullurl/categories?url=" + encodeURIComponent(clean(url)), {
+      headers: { authorization: tok, extensionversion: GG_EXTVER, accept: "*/*" },
     });
     const j = await r.json();
-    if (j.error || !Array.isArray(j.cats)) return { filter: "GoGuardian", category: "(" + (j.message || "no categories") + ")", blocked: null };
-    const pairs = j.cats.filter((c) => ggcats[c]).map((c) => ({ name: ggcats[c][0], blocked: ggcats[c][1] }));
+    const cats = (j.categories && j.categories[0] && j.categories[0].cats) || [];
+    const pairs = cats.filter((c) => ggcats[c]).map((c) => ({ name: ggcats[c][0], blocked: ggcats[c][1] }));
     return { filter: "GoGuardian", category: pairs.map((p) => p.name).join(", ") || "Uncategorized", blocked: pairs.some((p) => p.blocked) };
   } catch (e) { return { filter: "GoGuardian", category: "(error: " + e.message + ")", blocked: null }; }
 }
