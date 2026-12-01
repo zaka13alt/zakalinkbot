@@ -1,0 +1,108 @@
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const DIR = __dirname;
+const ggcats = JSON.parse(fs.readFileSync(path.join(DIR, "goguardian.json"), "utf8"));
+const bcats = JSON.parse(fs.readFileSync(path.join(DIR, "blocksi.json"), "utf8"));
+const lscats = JSON.parse(fs.readFileSync(path.join(DIR, "lanschool.json"), "utf8"));
+
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
+const TIMEOUT = 15000;
+
+function clean(u) { return u.replace(/^https?:\/\//, "").split("/")[0]; }
+
+async function fetchT(url, opts = {}) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), TIMEOUT);
+  try { return await fetch(url, { ...opts, signal: ctl.signal }); }
+  finally { clearTimeout(t); }
+}
+
+function md5(d) { return Uint8Array.from(crypto.createHash("md5").update(Buffer.from(d)).digest()); }
+function concat(...a) { let n = a.reduce((s, x) => s + x.length, 0), o = new Uint8Array(n), off = 0; for (const x of a) { o.set(x, off); off += x.length; } return o; }
+function evp(pw, salt) { let d = new Uint8Array(0), p = new Uint8Array(0); while (d.length < 48) { p = md5(concat(p, pw, salt)); d = concat(d, p); } return { key: d.slice(0, 32), iv: d.slice(32, 48) }; }
+function decOpenSSL(b64, pw) {
+  const raw = Uint8Array.from(Buffer.from(b64, "base64"));
+  if (Buffer.from(raw.slice(0, 8)).toString() !== "Salted__") throw new Error("bad salt header");
+  const salt = raw.slice(8, 16), ct = raw.slice(16);
+  const { key, iv } = evp(pw, salt);
+  const dc = crypto.createDecipheriv("aes-256-cbc", Buffer.from(key), Buffer.from(iv));
+  return Buffer.concat([dc.update(Buffer.from(ct)), dc.final()]).toString("utf8");
+}
+
+async function goguardian(url) {
+  const tokenUrl = process.env.GOGUARDIAN_TOKEN_URL;
+  if (!tokenUrl) return { filter: "GoGuardian", category: "(no token configured)", blocked: null };
+  try {
+    const pw = new TextEncoder().encode("59afe4da-9a47-4cff-b024-c9e8fab53eb1" + "82fdbf93-6361-454a-9460-e03bc2baaeff");
+    const blob = (await (await fetchT(tokenUrl + "?" + Date.now())).text()).trim();
+    const token = decOpenSSL(blob, pw);
+    const r = await fetchT("https://panther.goguardian.com/api/v2/categories", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "extension-version": "4.1.210", "user-agent": UA, "content-type": "text/plain;charset=UTF-8", accept: "*/*", origin: "chrome-extension://haldlgldplgnggkjaafhelgiaglafanh" },
+      body: JSON.stringify({ cleanUrl: url.replace(/^https?:\/\//, ""), rawUrl: url }),
+    });
+    const j = await r.json();
+    if (j.error || !Array.isArray(j.cats)) return { filter: "GoGuardian", category: "(" + (j.message || "no categories") + ")", blocked: null };
+    const pairs = j.cats.filter((c) => ggcats[c]).map((c) => ({ name: ggcats[c][0], blocked: ggcats[c][1] }));
+    return { filter: "GoGuardian", category: pairs.map((p) => p.name).join(", ") || "Uncategorized", blocked: pairs.some((p) => p.blocked) };
+  } catch (e) { return { filter: "GoGuardian", category: "(error: " + e.message + ")", blocked: null }; }
+}
+
+async function blocksiWeb(url) {
+  try {
+    const j = await (await fetchT("https://service1.blocksi.net/getRating.json?url=" + clean(url))).json();
+    const c = bcats.web[String(j.Category)];
+    if (!c) return { filter: "Blocksi Web", category: "Unknown (cat " + j.Category + ")", blocked: true };
+    return { filter: "Blocksi Web", category: c.cat + ": " + c.name, blocked: c.blocked };
+  } catch (e) { return { filter: "Blocksi Web", category: "(error)", blocked: null }; }
+}
+
+async function blocksiAI(url) {
+  try {
+    const j = await (await fetchT("https://api.blocksi.net/url-classifier-llm/predict_url", {
+      method: "POST",
+      headers: { accept: "*/*", authorization: "Basic QXp6YXo6QmxvY2tzaUthcmlt", "content-type": "application/json" },
+      body: JSON.stringify({ url: clean(url) }),
+    })).json();
+    const cat = ("document" in j) ? j.document.predicted_specific_category : j.predicted_specific_category;
+    let blocked = true;
+    for (const k in bcats.ai) { if (bcats.ai[k].name === cat && bcats.ai[k].blocked === false) { blocked = false; break; } }
+    return { filter: "Blocksi AI", category: (cat === "Specific Category" || !cat) ? "Unknown" : cat, blocked };
+  } catch (e) { return { filter: "Blocksi AI", category: "(error)", blocked: null }; }
+}
+
+const LW_BLOCK = ["animeandmanga", "dynamicdns", "trackers", "celebrities", "entertainment", "humouranddistractions", "livestreaming", "media", "socialmediaandcommunication", "marijuana", "crypto", "gamestorespublishers", "videogames", "blocklist.proxies", "aitools", "blocklist.dating", "blocklist.piracy", "whatsmyipservices", "p2p", "unsafesearchengines", "porn", "extreme", "malware", "matureandexplicit", "gamingresources", "offensive"];
+async function linewize(url) {
+  try {
+    const j = await (await fetchT("https://mvgateway.syd-1.linewize.net/get/verdict?deviceid=PHYS-SMIC-US-0000-3190&cev=3.3.0&identity=null&requested_website=" + encodeURIComponent(clean(url)))).json();
+    const strip = (s) => s ? s.replaceAll("sphirewall.application.", "").replaceAll("sphirewall.category.", "") : s;
+    let sub = strip(j.signatures && j.signatures.subCategory) || "Not rated";
+    let cat = strip(j.signatures && j.signatures.category);
+    let blocked = LW_BLOCK.includes(cat) || LW_BLOCK.includes(sub);
+    if (sub === "Not rated") blocked = false;
+    if (sub.startsWith("blocklist.")) blocked = true;
+    return { filter: "Linewize", category: sub, blocked };
+  } catch (e) { return { filter: "Linewize", category: "(error)", blocked: null }; }
+}
+
+async function lanschool(url) {
+  const base = process.env.LANSCHOOL_URL || "https://filter.wavenetcloud.netsweeper.com:3431";
+  try {
+    const lookup = Buffer.from("001 https://" + clean(url) + " - - - - 3372822944").toString("base64");
+    const text = await (await fetchT(base + "/" + lookup)).text();
+    if (text.startsWith("ALLOW")) return { filter: "Lanschool", category: "Allowed", blocked: false };
+    const m = text.match(/[?&]cat=([^&\s]+)/);
+    const cat = m ? m[1].split(",").map((id) => lscats[id] || id).join(", ") : "Unknown";
+    return { filter: "Lanschool", category: cat, blocked: true };
+  } catch (e) { return { filter: "Lanschool", category: "(error)", blocked: null }; }
+}
+
+(async () => {
+  const url = process.argv[2];
+  if (!url) { console.error("usage: check_filters.js <url>"); process.exit(1); }
+  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url)]);
+  process.stdout.write(JSON.stringify(results) + "\n");
+})().catch((e) => { console.error(JSON.stringify([{ filter: "fatal", category: String(e && e.message || e), blocked: null }])); process.exit(1); });

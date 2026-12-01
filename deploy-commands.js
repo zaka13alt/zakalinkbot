@@ -125,16 +125,27 @@ const lightspeedaicheckCommand = new SlashCommandBuilder()
       .setRequired(true)
   );
 
+const checkallCommand = new SlashCommandBuilder()
+  .setName("checkall")
+  .setDescription("Check how every filter (Securly, Lightspeed, GoGuardian, Blocksi, Linewize, Lanschool) sees a URL.")
+  .setDMPermission(true)
+  .addStringOption((option) =>
+    option
+      .setName("url")
+      .setDescription("The URL or domain to check, e.g. itcode.vip")
+      .setRequired(true)
+  );
+
 const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
 
 Promise.all([
   rest.put(
     Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON()] }
+    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON()] }
   ),
   rest.put(
     Routes.applicationCommands(CLIENT_ID),
-    { body: [securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON()] }
+    { body: [securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON()] }
   )
 ])
   .then(() => console.log("Registered guild /panel /help /category /securlycheck + GLOBAL /securlycheck /lightspeedcheck /lightspeedaicheck (DM-enabled)."))

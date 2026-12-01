@@ -228,15 +228,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.deferReply();
     execFile("/home/ubuntu/.lstmp/check_securly.sh", [host], { timeout: 60000 }, async (err, stdout) => {
       try {
-        const names = { "us-east": "US-East", "us-west": "US-West", "us-east-2": "US-East-2", "canada": "Canada", "uk": "UK" };
-        const order = ["us-east", "us-west", "us-east-2", "canada", "uk"];
+        const names = { "us-east": "US-East", "us-west": "US-West", "us-central": "US-Central", "oregon": "Oregon", "uk": "UK" };
+        const order = ["us-east", "us-west", "us-central", "oregon", "uk"];
         const byRegion = {};
         let anyBlocked = false, anyData = false;
         for (const raw of String(stdout || "").split("\n")) {
           const l = raw.trim();
           if (!l) continue;
-          const m = l.match(/^(us-east-2|us-east|us-west|canada|uk)\s+cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)\s+=>\s+(likely blocked|likely unblocked)(\s+\(proxy\))?\s*$/i);
-          const nr = l.match(/^(us-east-2|us-east|us-west|canada|uk)\s+\S+\s+\(no response\)/i);
+          const m = l.match(/^(us-central|us-east|us-west|oregon|uk)\s+cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)\s+=>\s+(likely blocked|likely unblocked)(\s+\(proxy\))?\s*$/i);
+          const nr = l.match(/^(us-central|us-east|us-west|oregon|uk)\s+\S+\s+\(no response\)/i);
           if (m) {
             const blocked = /blocked/i.test(m[5]);
             const proxy = !!m[6];
@@ -320,6 +320,78 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.editReply({ embeds: [embed] });
     } catch (e2) {
       await interaction.editReply(`Error scanning \`${host}\`.`);
+    }
+    return;
+  }
+
+  if (interaction.isChatInputCommand() && interaction.commandName === "checkall") {
+    const input = interaction.options.getString("url", true).trim();
+    let url, host;
+    try {
+      const u = new URL(input.includes("://") ? input : "https://" + input);
+      url = u.toString();
+      host = u.hostname;
+    } catch (e) {
+      await interaction.reply({ content: "Give me a valid URL or domain, e.g. `itcode.vip`.", ephemeral: true });
+      return;
+    }
+    await interaction.deferReply();
+    const run = (cmd, args, timeout) =>
+      new Promise((res) => execFile(cmd, args, { timeout, maxBuffer: 2 * 1024 * 1024 }, (err, stdout) => res(String(stdout || ""))));
+    const line = (filter, cat, blocked) =>
+      `${blocked === true ? "⛔" : blocked === false ? "✅" : "▪️"} **${filter}:** ${cat}`;
+    try {
+      const [securlyOut, lsOut, filtersOut, aiRes] = await Promise.all([
+        run("/home/ubuntu/.lstmp/check_securly.sh", [host], 60000),
+        run("/home/ubuntu/.lstmp/v/bin/python", ["/home/ubuntu/.lstmp/check_url.py", host], 30000),
+        run("ip", ["netns", "exec", "mv", "node", "/home/ubuntu/.lstmp/filtercheck/check_filters.js", host], 45000),
+        runLsAiCheck(url).catch(() => null),
+      ]);
+      const lines = [];
+      let anyBlocked = false;
+
+      {
+        let cats = null, blocked = false, proxy = false, data = false;
+        for (const raw of securlyOut.split("\n")) {
+          const m = raw.trim().match(/^(us-central|us-east|us-west|oregon|uk)\s+cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)\s+=>\s+(likely blocked|likely unblocked)(\s+\(proxy\))?\s*$/i);
+          if (m) { data = true; if (cats === null) cats = m[4].trim(); if (/blocked/i.test(m[5])) blocked = true; if (m[6]) proxy = true; }
+        }
+        if (data) { if (blocked) anyBlocked = true; lines.push(line("Securly", (cats || "?") + (proxy ? " (proxy)" : ""), blocked)); }
+        else lines.push(line("Securly", "uncategorized", null));
+      }
+
+      {
+        const m = lsOut.trim().match(/cat\s+(\d+)\s+(.+?)\s+(EXPLICITLY ALLOWED|\*\* BLOCKED \*\*|~school-hours only|allowed)\s*$/i);
+        if (m) { const bl = /BLOCKED|school-hours/i.test(m[3]); if (bl) anyBlocked = true; lines.push(line("Lightspeed", `${m[2].trim()} (cat ${m[1]})`, bl)); }
+        else lines.push(line("Lightspeed", "uncategorized", null));
+      }
+
+      if (aiRes && !aiRes.error) {
+        const p = aiRes.proxy || {}, g = aiRes.game || {};
+        const hit = !!(p.detected || g.detected);
+        if (hit) anyBlocked = true;
+        lines.push(line("Lightspeed (on-device)", p.detected ? `proxy ${p.confidence || 0}% (${p.level || "?"})` : g.detected ? `games ${g.score || 0}` : "not flagged", hit));
+      } else {
+        lines.push(line("Lightspeed (on-device)", "(scan failed)", null));
+      }
+
+      try {
+        for (const r of JSON.parse(filtersOut.trim() || "[]")) {
+          if (r.blocked === true) anyBlocked = true;
+          lines.push(line(r.filter, r.category, r.blocked));
+        }
+      } catch (e) {
+        lines.push(line("GoGuardian / Blocksi / Linewize / Lanschool", "(checker error)", null));
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle(`Filter check — ${host}`)
+        .setDescription(lines.join("\n"))
+        .setColor(anyBlocked ? 0xe01e37 : 0x2ecc71)
+        .setFooter({ text: "⛔ blocked · ✅ allowed · ▪️ uncategorized/unknown" });
+      await interaction.editReply({ embeds: [embed] });
+    } catch (e2) {
+      await interaction.editReply(`Error checking \`${host}\`.`);
     }
     return;
   }

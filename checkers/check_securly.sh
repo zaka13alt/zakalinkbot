@@ -2,17 +2,16 @@
 # Securly URL category checker — queries ALL regional squids and reads the categoryid
 # each region's Smart-DNS squid leaks in its 302 redirect (no auth). categoryid = bitfield.
 # Routed through the mullvad netns ($SECURLY_NETNS, default "mv") so the box IP isn't burned;
-# set SECURLY_NETNS="" to go direct. Each squid self-labels its region via its broker cluster
-# (c2/c3=us-east, c4=us-west, c5=ca-central-1, c6=eu-west-2).
+# set SECURLY_NETNS="" to go direct.
 NS="${SECURLY_NETNS-mv}"
 if [ -n "$NS" ]; then RUN=(ip netns exec "$NS"); else RUN=(); fi
 
-ORDER=(us-east us-west us-east-2 canada uk)
+ORDER=(us-east us-west us-central oregon uk)
 declare -A REGIONS=(
   [us-east]="204.110.222.11 204.110.222.113"
   [us-west]="67.226.221.106 67.226.221.99"
-  [us-east-2]="204.110.223.104 204.110.223.111"
-  [canada]="204.110.221.100 204.110.221.103"
+  [us-central]="204.110.223.104 204.110.223.111"
+  [oregon]="204.110.221.100 204.110.221.103"
   [uk]="67.226.223.10 67.226.223.100"
 )
 declare -A BITS=(
