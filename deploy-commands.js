@@ -17,6 +17,7 @@ if (!DISCORD_TOKEN || !CLIENT_ID || !GUILD_ID) {
 const panelCommand = new SlashCommandBuilder()
   .setName("panel")
   .setDescription("Open the link dispenser or manage its links.")
+  .setDMPermission(true)
   .addSubcommand((subcommand) =>
     subcommand
       .setName("open")
@@ -59,11 +60,13 @@ const panelCommand = new SlashCommandBuilder()
 
 const helpCommand = new SlashCommandBuilder()
   .setName("help")
-  .setDescription("Show what the link dispenser can do.");
+  .setDescription("Show what the link dispenser can do.")
+  .setDMPermission(true);
 
 const categoryCommand = new SlashCommandBuilder()
   .setName("category")
   .setDescription("Manage link categories.")
+  .setDMPermission(true)
   .addSubcommand((subcommand) =>
     subcommand
       .setName("add")
@@ -145,8 +148,8 @@ Promise.all([
   ),
   rest.put(
     Routes.applicationCommands(CLIENT_ID),
-    { body: [securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON()] }
+    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON()] }
   )
 ])
-  .then(() => console.log("Registered guild /panel /help /category /securlycheck + GLOBAL /securlycheck /lightspeedcheck /lightspeedaicheck (DM-enabled)."))
+  .then(() => console.log("Registered guild (instant) + GLOBAL all 7 commands DM-enabled (/panel /help /category /securlycheck /lightspeedcheck /lightspeedaicheck /checkall)."))
   .catch(console.error);
