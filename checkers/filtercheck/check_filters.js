@@ -9,6 +9,7 @@ const bcats = JSON.parse(fs.readFileSync(path.join(DIR, "blocksi.json"), "utf8")
 const lscats = JSON.parse(fs.readFileSync(path.join(DIR, "lanschool.json"), "utf8"));
 const scats = JSON.parse(fs.readFileSync(path.join(DIR, "senso.json"), "utf8"));
 const dcats = JSON.parse(fs.readFileSync(path.join(DIR, "deledao.json"), "utf8"));
+const fgcats = JSON.parse(fs.readFileSync(path.join(DIR, "fortiguard.json"), "utf8"));
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 const TIMEOUT = 15000;
@@ -154,9 +155,19 @@ async function deledao(url) {
   } catch (e) { return { filter: "Deledao", category: "(error)", blocked: null }; }
 }
 
+async function fortiguard(url) {
+  try {
+    const r = await (await fetchT("https://wsfgd1.fortiguard.net:3400/service/wfquery?protver=1.0&cltkey=bossbaby&emssn=lol&clttype=ie&type=cate&catver=10&qurl=" + encodeURIComponent(clean(url)))).json();
+    const cats = r.data || [];
+    if (!cats.length) return { filter: "FortiGuard", category: "Not Rated", blocked: true };
+    const pairs = cats.map((c) => fgcats[c] || { category: "Unknown (" + c + ")", blocked: true });
+    return { filter: "FortiGuard", category: pairs.map((p) => p.category).join(", "), blocked: pairs.some((p) => p.blocked) };
+  } catch (e) { return { filter: "FortiGuard", category: "(error)", blocked: null }; }
+}
+
 (async () => {
   const url = process.argv[2];
   if (!url) { console.error("usage: check_filters.js <url>"); process.exit(1); }
-  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url)]);
+  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url), fortiguard(url)]);
   process.stdout.write(JSON.stringify(results) + "\n");
 })().catch((e) => { console.error(JSON.stringify([{ filter: "fatal", category: String(e && e.message || e), blocked: null }])); process.exit(1); });
