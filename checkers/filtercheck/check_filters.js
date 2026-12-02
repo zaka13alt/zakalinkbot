@@ -10,6 +10,8 @@ const lscats = JSON.parse(fs.readFileSync(path.join(DIR, "lanschool.json"), "utf
 const scats = JSON.parse(fs.readFileSync(path.join(DIR, "senso.json"), "utf8"));
 const dcats = JSON.parse(fs.readFileSync(path.join(DIR, "deledao.json"), "utf8"));
 const fgcats = JSON.parse(fs.readFileSync(path.join(DIR, "fortiguard.json"), "utf8"));
+const ckcats = JSON.parse(fs.readFileSync(path.join(DIR, "contentkeeper.json"), "utf8"));
+const CK_HOST = process.env.CK_HOST || "ckf01.millsapisd.net";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 const TIMEOUT = 15000;
@@ -165,9 +167,26 @@ async function fortiguard(url) {
   } catch (e) { return { filter: "FortiGuard", category: "(error)", blocked: null }; }
 }
 
+async function contentkeeper(url) {
+  try {
+    const d = clean(url);
+    const r = await fetchT("https://" + CK_HOST + "/cgi-bin/ck/re_u.cgi", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ USER: "", URL_AREA: d, NUM_SUBMIT_URL: "1", SEL_1: "29", CAT_1: "-1", URL_1: d, DAT_1: "Global", SUBMIT_SITE_SECOND_CANCEL: "Cancel" }).toString(),
+    });
+    const html = await r.text();
+    const m = html.match(/color: ?Blue;?'>([^<]+)<\/td>/) || html.match(/color: ?#ff0000;?'>([^<]+)<\/td>/);
+    if (!m) return { filter: "ContentKeeper", category: "(no verdict)", blocked: null };
+    const cat = m[1].trim();
+    const loc = (html.match(/name='DAT_1' value='([^']*)'/) || [])[1];
+    return { filter: "ContentKeeper", category: cat + (loc && loc !== "n/a" ? " (" + loc + ")" : ""), blocked: ckcats[cat] ? ckcats[cat] === "B" : true };
+  } catch (e) { return { filter: "ContentKeeper", category: "(error)", blocked: null }; }
+}
+
 (async () => {
   const url = process.argv[2];
   if (!url) { console.error("usage: check_filters.js <url>"); process.exit(1); }
-  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url), fortiguard(url)]);
+  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url), fortiguard(url), contentkeeper(url)]);
   process.stdout.write(JSON.stringify(results) + "\n");
 })().catch((e) => { console.error(JSON.stringify([{ filter: "fatal", category: String(e && e.message || e), blocked: null }])); process.exit(1); });
