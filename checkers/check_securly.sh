@@ -37,7 +37,7 @@ for d in "$@"; do
     hex=$(printf "0x%x" "$c")
     tags=""
     for b in "${!BITS[@]}"; do (( c & b )) && tags+="${BITS[$b]} "; done
-    if (( c & BLOCKED_MASK )); then verdict="likely blocked"; else verdict="likely unblocked"; fi
+    if (( c & 0x880000 )); then verdict="likely unblocked"; elif (( c & BLOCKED_MASK )); then verdict="likely blocked"; else verdict="likely unblocked"; fi
     (( c & 0x100 )) && pflag="  (proxy)" || pflag=""
     printf "  %-10s cid=%-13s %-12s %-28s => %s%s\n" "$r" "$c" "$hex" "${tags:-uncategorized}" "$verdict" "$pflag"
   done
