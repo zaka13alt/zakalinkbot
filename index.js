@@ -409,6 +409,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const filterKey = interaction.options.getString("filter", true);
     const count = interaction.options.getInteger("count") || 0;
     const labels = {
+      securly: "Securly", lightspeed: "Lightspeed",
       goguardian: "GoGuardian", blocksi: "Blocksi Web", blocksiai: "Blocksi AI",
       linewize: "Linewize", lanschool: "Lanschool", senso: "Senso", deledao: "Deledao",
       fortiguard: "FortiGuard", contentkeeper: "ContentKeeper", aristotle: "AristotleK12",

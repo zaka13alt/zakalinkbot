@@ -149,6 +149,8 @@ const freednsCommand = new SlashCommandBuilder()
       .setDescription("Which filter to categorize every FreeDNS domain against.")
       .setRequired(true)
       .addChoices(
+        { name: "Securly", value: "securly" },
+        { name: "Lightspeed", value: "lightspeed" },
         { name: "GoGuardian", value: "goguardian" },
         { name: "Blocksi Web", value: "blocksi" },
         { name: "Blocksi AI", value: "blocksiai" },
