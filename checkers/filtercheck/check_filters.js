@@ -184,9 +184,32 @@ async function contentkeeper(url) {
   } catch (e) { return { filter: "ContentKeeper", category: "(error)", blocked: null }; }
 }
 
+const ARISTOTLE_TENANT = process.env.ARISTOTLE_TENANT || "hamiltoncstn.aristotleinsight.com";
+const ARISTOTLE_KEY = "aristotle-chrome-agent";
+const ARISTOTLE_SECRET = "bc49421b5659aa068f58f37986e8485bfb9d0de3c8b7bc52bdbcae18903a443c0b039339039440f943fb8bc42019ffa8a2658fc1a149ee686f18bf830b47ee85";
+function aUuid() { return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16); }); }
+async function aristotlek12(url) {
+  return new Promise((resolve) => {
+    try {
+      const ws = new WebSocket("wss://" + ARISTOTLE_TENANT + "/wss/wf?ssId=" + aUuid());
+      const to = setTimeout(() => { try { ws.close(); } catch (e) {} resolve({ filter: "AristotleK12", category: "(timeout)", blocked: null }); }, TIMEOUT);
+      ws.onopen = () => ws.send(JSON.stringify({ cmd: 0, auth: true, key: ARISTOTLE_KEY, secret: ARISTOTLE_SECRET, guid: aUuid(), os: "win", user_id: "checker", connect_time: new Date().toUTCString(), version: "1.0.0" }));
+      ws.onmessage = (ev) => {
+        let d; try { d = JSON.parse(ev.data.toString()); } catch (e) { return; }
+        if (d.authenticated !== undefined) {
+          if (!d.authenticated) { clearTimeout(to); ws.close(); return resolve({ filter: "AristotleK12", category: "(auth failed)", blocked: null }); }
+          return ws.send(JSON.stringify({ cmd: 2, msgId: aUuid(), url: clean(url), type: "main_frame" }));
+        }
+        if (d.msgId) { clearTimeout(to); ws.close(); resolve({ filter: "AristotleK12", category: d.category || d.block_type || "Uncategorized", blocked: !!d.block }); }
+      };
+      ws.onerror = (e) => { clearTimeout(to); resolve({ filter: "AristotleK12", category: "(error)", blocked: null }); };
+    } catch (e) { resolve({ filter: "AristotleK12", category: "(error)", blocked: null }); }
+  });
+}
+
 (async () => {
   const url = process.argv[2];
   if (!url) { console.error("usage: check_filters.js <url>"); process.exit(1); }
-  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url), fortiguard(url), contentkeeper(url)]);
+  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url), fortiguard(url), contentkeeper(url), aristotlek12(url)]);
   process.stdout.write(JSON.stringify(results) + "\n");
 })().catch((e) => { console.error(JSON.stringify([{ filter: "fatal", category: String(e && e.message || e), blocked: null }])); process.exit(1); });
