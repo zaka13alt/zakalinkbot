@@ -207,9 +207,26 @@ async function aristotlek12(url) {
   });
 }
 
-(async () => {
-  const url = process.argv[2];
-  if (!url) { console.error("usage: check_filters.js <url>"); process.exit(1); }
-  const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url), fortiguard(url), contentkeeper(url), aristotlek12(url)]);
-  process.stdout.write(JSON.stringify(results) + "\n");
-})().catch((e) => { console.error(JSON.stringify([{ filter: "fatal", category: String(e && e.message || e), blocked: null }])); process.exit(1); });
+const FILTERS = {
+  goguardian: { label: "GoGuardian", fn: goguardian },
+  blocksi: { label: "Blocksi Web", fn: blocksiWeb },
+  blocksiai: { label: "Blocksi AI", fn: blocksiAI },
+  linewize: { label: "Linewize", fn: linewize },
+  lanschool: { label: "Lanschool", fn: lanschool },
+  senso: { label: "Senso", fn: senso },
+  deledao: { label: "Deledao", fn: deledao },
+  fortiguard: { label: "FortiGuard", fn: fortiguard },
+  contentkeeper: { label: "ContentKeeper", fn: contentkeeper },
+  aristotle: { label: "AristotleK12", fn: aristotlek12 },
+};
+
+module.exports = { clean, goguardian, blocksiWeb, blocksiAI, linewize, lanschool, senso, deledao, fortiguard, contentkeeper, aristotlek12, FILTERS };
+
+if (require.main === module) {
+  (async () => {
+    const url = process.argv[2];
+    if (!url) { console.error("usage: check_filters.js <url>"); process.exit(1); }
+    const results = await Promise.all([goguardian(url), blocksiWeb(url), blocksiAI(url), linewize(url), lanschool(url), senso(url), deledao(url), fortiguard(url), contentkeeper(url), aristotlek12(url)]);
+    process.stdout.write(JSON.stringify(results) + "\n");
+  })().catch((e) => { console.error(JSON.stringify([{ filter: "fatal", category: String(e && e.message || e), blocked: null }])); process.exit(1); });
+}

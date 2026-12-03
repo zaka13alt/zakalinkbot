@@ -139,17 +139,48 @@ const checkallCommand = new SlashCommandBuilder()
       .setRequired(true)
   );
 
+const freednsCommand = new SlashCommandBuilder()
+  .setName("freedns")
+  .setDescription("Scan the whole FreeDNS public domain registry against one filter, results as a text file.")
+  .setDMPermission(true)
+  .addStringOption((option) =>
+    option
+      .setName("filter")
+      .setDescription("Which filter to categorize every FreeDNS domain against.")
+      .setRequired(true)
+      .addChoices(
+        { name: "GoGuardian", value: "goguardian" },
+        { name: "Blocksi Web", value: "blocksi" },
+        { name: "Blocksi AI", value: "blocksiai" },
+        { name: "Linewize", value: "linewize" },
+        { name: "Lanschool", value: "lanschool" },
+        { name: "Senso", value: "senso" },
+        { name: "Deledao", value: "deledao" },
+        { name: "FortiGuard", value: "fortiguard" },
+        { name: "ContentKeeper", value: "contentkeeper" },
+        { name: "AristotleK12", value: "aristotle" }
+      )
+  )
+  .addIntegerOption((option) =>
+    option
+      .setName("count")
+      .setDescription("Optional cap on how many domains to check (default: all ~20,800).")
+      .setMinValue(1)
+      .setMaxValue(25000)
+      .setRequired(false)
+  );
+
 const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
 
 Promise.all([
   rest.put(
     Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON()] }
+    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON(), freednsCommand.toJSON()] }
   ),
   rest.put(
     Routes.applicationCommands(CLIENT_ID),
-    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON()] }
+    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON(), freednsCommand.toJSON()] }
   )
 ])
-  .then(() => console.log("Registered guild (instant) + GLOBAL all 7 commands DM-enabled (/panel /help /category /securlycheck /lightspeedcheck /lightspeedaicheck /checkall)."))
+  .then(() => console.log("Registered guild (instant) + GLOBAL all 8 commands DM-enabled (/panel /help /category /securlycheck /lightspeedcheck /lightspeedaicheck /checkall /freedns)."))
   .catch(console.error);

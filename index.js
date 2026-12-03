@@ -6,6 +6,7 @@ const { execFile } = require("node:child_process");
 
 const {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   Client,
@@ -404,6 +405,46 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
 
+  if (interaction.isChatInputCommand() && interaction.commandName === "freedns") {
+    const filterKey = interaction.options.getString("filter", true);
+    const count = interaction.options.getInteger("count") || 0;
+    const labels = {
+      goguardian: "GoGuardian", blocksi: "Blocksi Web", blocksiai: "Blocksi AI",
+      linewize: "Linewize", lanschool: "Lanschool", senso: "Senso", deledao: "Deledao",
+      fortiguard: "FortiGuard", contentkeeper: "ContentKeeper", aristotle: "AristotleK12",
+    };
+    const label = labels[filterKey] || filterKey;
+    const channel = interaction.channel;
+    await interaction.deferReply();
+    await interaction.editReply(`Scanning the full FreeDNS public registry (~208 pages) against **${label}**${count ? ` (first ${count} domains)` : ""}. This runs in the background — I'll post the results file here when it's done (can take several minutes).`);
+    const outFile = `/tmp/freedns-${filterKey}-${Date.now()}.txt`;
+    execFile(
+      "ip",
+      ["netns", "exec", "mv", "node", "/home/ubuntu/.lstmp/filtercheck/check_freedns.js", filterKey, String(count), outFile],
+      { timeout: 1800000, maxBuffer: 1024 * 1024 },
+      async (err, stdout) => {
+        try {
+          let summary = null;
+          try { summary = JSON.parse(String(stdout || "").trim().split("\n").pop() || "{}"); } catch (e) {}
+          if (!summary || summary.error || !fs.existsSync(outFile)) {
+            const msg = `FreeDNS scan for **${label}** failed: ${(summary && summary.error) || (err && err.message) || "no output"}.`;
+            if (channel) await channel.send(msg); else await interaction.followUp(msg);
+            return;
+          }
+          const attachment = new AttachmentBuilder(outFile, { name: `freedns-${filterKey}.txt` });
+          const content = `**FreeDNS × ${label}** — ${summary.total} domains across ${summary.pagesScanned} pages\n✅ allowed: **${summary.allowed}**  ·  ⛔ blocked: **${summary.blocked}**  ·  ▪️ unknown: **${summary.unknown}**`;
+          if (channel) await channel.send({ content, files: [attachment] });
+          else await interaction.followUp({ content, files: [attachment] });
+        } catch (e) {
+          try { if (channel) await channel.send(`FreeDNS scan error: ${e.message}`); } catch (e2) {}
+        } finally {
+          try { fs.unlinkSync(outFile); } catch (e) {}
+        }
+      }
+    );
+    return;
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === "panel") {
     const subcommand = interaction.options.getSubcommand();
 
@@ -660,6 +701,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
           "**/category add** `name` — create a new empty category. *(Manage Server)*",
           "**/category list** — list all categories and their link counts.",
           "**/category remove** `name` — delete a category and its links. *(Manage Server)*",
+          "**/securlycheck** `url` — how Securly categorizes a URL.",
+          "**/lightspeedcheck** `url` — how Lightspeed categorizes a URL.",
+          "**/lightspeedaicheck** `url` — run Lightspeed's on-device detector headless.",
+          "**/checkall** `url` — every filter's verdict for a URL.",
+          "**/freedns** `filter` `[count]` — scan the whole FreeDNS public registry against one filter; results as a text file.",
           "**/help** — show this message."
         ].join("\n")
       );
