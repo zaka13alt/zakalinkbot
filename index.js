@@ -238,7 +238,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           const m = l.match(/^(us-central|us-east|us-west|oregon|uk)\s+cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)\s+=>\s+(likely blocked|likely unblocked)(\s+\(proxy\))?\s*$/i);
           const nr = l.match(/^(us-central|us-east|us-west|oregon|uk)\s+\S+\s+\(no response\)/i);
           if (m) {
-            const blocked = /blocked/i.test(m[5]);
+            const blocked = /^likely blocked$/i.test(m[5]);
             const proxy = !!m[6];
             if (blocked) anyBlocked = true;
             anyData = true;
@@ -355,7 +355,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         let cats = null, blocked = false, proxy = false, data = false;
         for (const raw of securlyOut.split("\n")) {
           const m = raw.trim().match(/^(us-central|us-east|us-west|oregon|uk)\s+cid=(\d+)\s+(0x[0-9a-f]+)\s+(.+?)\s+=>\s+(likely blocked|likely unblocked)(\s+\(proxy\))?\s*$/i);
-          if (m) { data = true; if (cats === null) cats = m[4].trim(); if (/blocked/i.test(m[5])) blocked = true; if (m[6]) proxy = true; }
+          if (m) { data = true; if (cats === null) cats = m[4].trim(); if (/^likely blocked$/i.test(m[5])) blocked = true; if (m[6]) proxy = true; }
         }
         if (data) { if (blocked) anyBlocked = true; lines.push(line("Securly", (cats || "?") + (proxy ? " (proxy)" : ""), blocked)); }
         else lines.push(line("Securly", "uncategorized", null));
