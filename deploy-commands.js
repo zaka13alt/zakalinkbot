@@ -174,15 +174,26 @@ const freednsCommand = new SlashCommandBuilder()
 
 const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
 
+const allCommands = [panelCommand, helpCommand, categoryCommand, securlycheckCommand, lightspeedcheckCommand, lightspeedaicheckCommand, checkallCommand, freednsCommand];
+function dmReady(cmds) {
+  return cmds.map((c) => {
+    const j = c.toJSON();
+    delete j.dm_permission;
+    j.contexts = [0, 1, 2];
+    j.integration_types = [0, 1];
+    return j;
+  });
+}
+
 Promise.all([
   rest.put(
     Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON(), freednsCommand.toJSON()] }
+    { body: allCommands.map((c) => c.toJSON()) }
   ),
   rest.put(
     Routes.applicationCommands(CLIENT_ID),
-    { body: [panelCommand.toJSON(), helpCommand.toJSON(), categoryCommand.toJSON(), securlycheckCommand.toJSON(), lightspeedcheckCommand.toJSON(), lightspeedaicheckCommand.toJSON(), checkallCommand.toJSON(), freednsCommand.toJSON()] }
+    { body: dmReady(allCommands) }
   )
 ])
-  .then(() => console.log("Registered guild (instant) + GLOBAL all 8 commands DM-enabled (/panel /help /category /securlycheck /lightspeedcheck /lightspeedaicheck /checkall /freedns)."))
+  .then(() => console.log("Registered guild (instant) + GLOBAL all 8 commands with contexts [Guild,BotDM,PrivateChannel] (DM-enabled)."))
   .catch(console.error);
