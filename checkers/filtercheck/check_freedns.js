@@ -5,7 +5,7 @@ const { FILTERS } = require("./check_filters.js");
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 
-const SQUID_IPS = ["67.226.221.106", "67.226.221.99", "204.110.222.11", "204.110.223.104", "204.110.221.100"];
+const SQUID_IPS = ["204.110.222.113", "204.110.222.11", "204.110.223.111", "204.110.223.104", "204.110.221.103", "204.110.221.100", "67.226.223.10", "67.226.223.100", "67.226.221.106", "67.226.221.99"];
 const SEC_BITS = [
   [0x1n, "Search Engines"], [0x2n, "YouTube"], [0x8n, "Inappropriate Adult Content"], [0x10n, "Drugs/Alcohol"],
   [0x20n, "Gambling"], [0x40n, "Other Adult Content"], [0x80n, "Social Media"], [0x100n, "Anonymous Proxies"],
@@ -30,25 +30,22 @@ function squidProbe(host, ip) {
     req.end();
   });
 }
-let liveSquid = null, squidPicked = null;
-function pickSquid() {
-  if (squidPicked) return squidPicked;
-  squidPicked = new Promise((resolve) => {
-    let pending = SQUID_IPS.length, chosen = false;
-    SQUID_IPS.forEach((ip) => {
-      squidProbe("itcode.vip", ip).then((r) => {
-        pending--;
-        if (!chosen && r !== undefined) { chosen = true; liveSquid = ip; resolve(ip); }
-        else if (!chosen && pending === 0) { chosen = true; liveSquid = SQUID_IPS[0]; resolve(SQUID_IPS[0]); }
-      });
-    });
-  });
-  return squidPicked;
+let liveSquids = null, squidsPicked = null, squidRR = 0;
+function pickSquids() {
+  if (squidsPicked) return squidsPicked;
+  squidsPicked = (async () => {
+    const res = await Promise.all(SQUID_IPS.map(async (ip) => ({ ip, ok: (await squidProbe("itcode.vip", ip)) !== undefined })));
+    const live = res.filter((x) => x.ok).map((x) => x.ip);
+    liveSquids = live.length ? live : [SQUID_IPS[0]];
+    process.stderr.write("[freedns] live Securly squids (" + liveSquids.length + "): " + liveSquids.join(", ") + "\n");
+    return liveSquids;
+  })();
+  return squidsPicked;
 }
 async function securly(host) {
-  const ip = await pickSquid();
-  let r = await squidProbe(host, ip);
-  if (r === undefined) r = await squidProbe(host, ip);
+  const squids = await pickSquids();
+  let r = await squidProbe(host, squids[squidRR++ % squids.length]);
+  if (r === undefined) r = await squidProbe(host, squids[squidRR++ % squids.length]);
   if (r === undefined) return { filter: "Securly", category: "(no response)", blocked: null };
   if (r === null) return { filter: "Securly", category: "uncategorized", blocked: false };
   const cid = r;
