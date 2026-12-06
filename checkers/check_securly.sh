@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Securly URL category checker — queries ALL regional squids and reads the categoryid
 # each region's Smart-DNS squid leaks in its 302 redirect (no auth). categoryid = bitfield.
-# Routed through the mullvad netns ($SECURLY_NETNS, default "mv") so the box IP isn't burned;
-# set SECURLY_NETNS="" to go direct.
-NS="${SECURLY_NETNS-mv}"
+# Routed through the warp netns ($SECURLY_NETNS, default "warpns") since Securly's squids are
+# datacenter-gated and only answer over WARP; set SECURLY_NETNS="" to go direct, or "mv" for mullvad.
+NS="${SECURLY_NETNS-warpns}"
 if [ -n "$NS" ]; then RUN=(ip netns exec "$NS"); else RUN=(); fi
 
 ORDER=(us-east us-west us-central oregon uk)
@@ -18,7 +18,7 @@ declare -A BITS=(
   [0x1]="Search Engines" [0x2]="YouTube" [0x8]="Inappropriate Adult Content" [0x10]="Drugs/Alcohol"
   [0x20]="Gambling" [0x40]="Other Adult Content" [0x80]="Social Media"
   [0x100]="Anonymous Proxies" [0x200]="Chat/Messaging" [0x1000]="Other Search Engines (no safe search)" [0x2000]="Social Networking"
-  [0x4000]="Web Ads" [0x8000]="Streaming Media" [0x10000]="Games"
+  [0x4000]="Web Ads" [0x8000]="Streaming Media" [0x10000]="Games" [0x20000]="Health"
   [0x880000]="Education" [0x40000000000]="Shopping" [0x80000000]="Reference"
 )
 # categories a typical school Securly policy blocks (YouTube, proxies, social, games,

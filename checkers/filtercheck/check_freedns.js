@@ -10,7 +10,7 @@ const SEC_BITS = [
   [0x1n, "Search Engines"], [0x2n, "YouTube"], [0x8n, "Inappropriate Adult Content"], [0x10n, "Drugs/Alcohol"],
   [0x20n, "Gambling"], [0x40n, "Other Adult Content"], [0x80n, "Social Media"], [0x100n, "Anonymous Proxies"],
   [0x200n, "Chat/Messaging"], [0x1000n, "Other Search Engines (no safe search)"], [0x2000n, "Social Networking"],
-  [0x4000n, "Web Ads"], [0x8000n, "Streaming Media"], [0x10000n, "Games"], [0x880000n, "Education"],
+  [0x4000n, "Web Ads"], [0x8000n, "Streaming Media"], [0x10000n, "Games"], [0x20000n, "Health"], [0x880000n, "Education"],
   [0x40000000000n, "Shopping"], [0x80000000n, "Reference"],
 ];
 const SEC_EDU = 0x880000n;

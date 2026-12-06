@@ -413,16 +413,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
       goguardian: "GoGuardian", blocksi: "Blocksi Web", blocksiai: "Blocksi AI",
       linewize: "Linewize", lanschool: "Lanschool", senso: "Senso", deledao: "Deledao",
       fortiguard: "FortiGuard", contentkeeper: "ContentKeeper", aristotle: "AristotleK12",
+      zscaler: "Zscaler",
     };
     const label = labels[filterKey] || filterKey;
     const channel = interaction.channel;
     await interaction.deferReply();
     await interaction.editReply(`Scanning the full FreeDNS public registry (~208 pages) against **${label}**${count ? ` (first ${count} domains)` : ""}. This runs in the background — I'll post the results file here when it's done (can take several minutes).`);
     const outFile = `/tmp/freedns-${filterKey}-${Date.now()}.txt`;
+    const fdNetns = filterKey === "securly" ? "warpns" : "mv";
+    const fdEnv = filterKey === "securly" ? { ...process.env, MV_SOCKS_BURST: "0" } : process.env;
     execFile(
       "ip",
-      ["netns", "exec", "mv", "node", "/home/ubuntu/.lstmp/filtercheck/check_freedns.js", filterKey, String(count), outFile],
-      { timeout: 1800000, maxBuffer: 1024 * 1024 },
+      ["netns", "exec", fdNetns, "node", "/home/ubuntu/.lstmp/filtercheck/check_freedns.js", filterKey, String(count), outFile],
+      { timeout: 1800000, maxBuffer: 1024 * 1024, env: fdEnv },
       async (err, stdout) => {
         try {
           let summary = null;

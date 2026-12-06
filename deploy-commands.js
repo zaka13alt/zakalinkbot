@@ -160,7 +160,8 @@ const freednsCommand = new SlashCommandBuilder()
         { name: "Deledao", value: "deledao" },
         { name: "FortiGuard", value: "fortiguard" },
         { name: "ContentKeeper", value: "contentkeeper" },
-        { name: "AristotleK12", value: "aristotle" }
+        { name: "AristotleK12", value: "aristotle" },
+        { name: "Zscaler", value: "zscaler" }
       )
   )
   .addIntegerOption((option) =>
