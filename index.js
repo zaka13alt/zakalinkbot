@@ -3,6 +3,8 @@ require("dotenv").config();
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
+const { handleFirebasePanel, handleGenerateButton } = require("./firebasegen");
+const lsadmin = require("./lsadmin");
 
 const {
   ActionRowBuilder,
@@ -26,7 +28,7 @@ const MESSAGE_EMBEDS_MAX = 10;
 const MAX_CATEGORIES = 25; // Discord select menus allow at most 25 options.
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages]
 });
 
 function loadCategories() {
@@ -152,6 +154,10 @@ client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
 });
 
+client.on(Events.GuildMemberAdd, (member) => { lsadmin.onMemberJoin(member).catch(() => {}); });
+client.on(Events.GuildMemberUpdate, (oldM, newM) => { lsadmin.onMemberUpdate(oldM, newM).catch(() => {}); });
+client.on(Events.MessageCreate, (message) => { lsadmin.onMessage(message).catch(() => {}); });
+
 // Serialize headless-browser scans: never run more than one Chromium at a time.
 let __lsAiChain = Promise.resolve();
 function runLsAiCheck(url) {
@@ -181,6 +187,26 @@ function runLsAiCheck(url) {
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  lsadmin.onInteraction(interaction).catch(() => {});
+  try { if (await lsadmin.gateGrab(interaction)) return; } catch (_) {}
+  if (interaction.isChatInputCommand() && interaction.commandName === "genzakacdn") {
+    try { return await require("./genzakacdn.js").handle(interaction); }
+    catch (e) {
+      try { const m = String(e && e.message || e).slice(0, 1800);
+        if (interaction.deferred || interaction.replied) await interaction.editReply("genzakacdn error: " + m);
+        else await interaction.reply({ content: "genzakacdn error: " + m }); } catch {}
+      return;
+    }
+  }
+  if (interaction.isChatInputCommand() && interaction.commandName === "config") {
+    try { return await lsadmin.handleConfig(interaction); }
+    catch (e) {
+      try { const m = String(e && e.message || e).slice(0, 1800);
+        if (interaction.deferred || interaction.replied) await interaction.editReply("config error: " + m);
+        else await interaction.reply({ content: "config error: " + m, ephemeral: true }); } catch {}
+      return;
+    }
+  }
   if (interaction.isChatInputCommand() && interaction.commandName === "lightspeedcheck") {
     const input = interaction.options.getString("url", true).trim();
     let host;
@@ -420,30 +446,47 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.deferReply();
     await interaction.editReply(`Scanning the full FreeDNS public registry (~208 pages) against **${label}**${count ? ` (first ${count} domains)` : ""}. This runs in the background — I'll post the results file here when it's done (can take several minutes).`);
     const outFile = `/tmp/freedns-${filterKey}-${Date.now()}.txt`;
+    const domainsFile = `/tmp/freedns-domains-${filterKey}-${Date.now()}.txt`;
     const fdNetns = filterKey === "securly" ? "warpns" : "mv";
-    const fdEnv = filterKey === "securly" ? { ...process.env, MV_SOCKS_BURST: "0" } : process.env;
+    const baseEnv = filterKey === "securly" ? { ...process.env, MV_SOCKS_BURST: "0" } : process.env;
+    const cleanup = () => { try { fs.unlinkSync(outFile); } catch (e) {} try { fs.unlinkSync(domainsFile); } catch (e) {} };
     execFile(
-      "ip",
-      ["netns", "exec", fdNetns, "node", "/home/ubuntu/.lstmp/filtercheck/check_freedns.js", filterKey, String(count), outFile],
-      { timeout: 1800000, maxBuffer: 1024 * 1024, env: fdEnv },
-      async (err, stdout) => {
-        try {
-          let summary = null;
-          try { summary = JSON.parse(String(stdout || "").trim().split("\n").pop() || "{}"); } catch (e) {}
-          if (!summary || summary.error || !fs.existsSync(outFile)) {
-            const msg = `FreeDNS scan for **${label}** failed: ${(summary && summary.error) || (err && err.message) || "no output"}.`;
-            if (channel) await channel.send(msg); else await interaction.followUp(msg);
-            return;
-          }
-          const attachment = new AttachmentBuilder(outFile, { name: `freedns-${filterKey}.txt` });
-          const content = `**FreeDNS × ${label}** — ${summary.total} domains across ${summary.pagesScanned} pages\n✅ allowed: **${summary.allowed}**  ·  ⛔ blocked: **${summary.blocked}**  ·  ▪️ unknown: **${summary.unknown}**`;
-          if (channel) await channel.send({ content, files: [attachment] });
-          else await interaction.followUp({ content, files: [attachment] });
-        } catch (e) {
-          try { if (channel) await channel.send(`FreeDNS scan error: ${e.message}`); } catch (e2) {}
-        } finally {
-          try { fs.unlinkSync(outFile); } catch (e) {}
+      "node",
+      ["/home/ubuntu/.lstmp/filtercheck/check_freedns.js", filterKey, String(count), domainsFile],
+      { timeout: 900000, maxBuffer: 1024 * 1024, env: { ...baseEnv, FREEDNS_COLLECT_ONLY: "1" } },
+      (cErr, cOut) => {
+        let collected = null;
+        try { collected = JSON.parse(String(cOut || "").trim().split("\n").pop() || "{}"); } catch (e) {}
+        if (!collected || collected.error || !fs.existsSync(domainsFile)) {
+          const msg = `FreeDNS scan for **${label}** failed during domain collection: ${(collected && collected.error) || (cErr && cErr.message) || "no domains"}.`;
+          (channel ? channel.send(msg) : interaction.followUp(msg)).catch(() => {});
+          cleanup();
+          return;
         }
+        execFile(
+          "ip",
+          ["netns", "exec", fdNetns, "node", "/home/ubuntu/.lstmp/filtercheck/check_freedns.js", filterKey, String(count), outFile],
+          { timeout: 1800000, maxBuffer: 1024 * 1024, env: { ...baseEnv, FREEDNS_DOMAINS_FILE: domainsFile } },
+          async (err, stdout) => {
+            try {
+              let summary = null;
+              try { summary = JSON.parse(String(stdout || "").trim().split("\n").pop() || "{}"); } catch (e) {}
+              if (!summary || summary.error || !fs.existsSync(outFile)) {
+                const msg = `FreeDNS scan for **${label}** failed: ${(summary && summary.error) || (err && err.message) || "no output"}.`;
+                if (channel) await channel.send(msg); else await interaction.followUp(msg);
+                return;
+              }
+              const attachment = new AttachmentBuilder(outFile, { name: `freedns-${filterKey}.txt` });
+              const content = `**FreeDNS × ${label}** — ${summary.total} domains across ${collected.pagesScanned} pages\n✅ allowed: **${summary.allowed}**  ·  ⛔ blocked: **${summary.blocked}**  ·  ▪️ unknown: **${summary.unknown}**`;
+              if (channel) await channel.send({ content, files: [attachment] });
+              else await interaction.followUp({ content, files: [attachment] });
+            } catch (e) {
+              try { if (channel) await channel.send(`FreeDNS scan error: ${e.message}`); } catch (e2) {}
+            } finally {
+              cleanup();
+            }
+          }
+        );
       }
     );
     return;
@@ -451,6 +494,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
   if (interaction.isChatInputCommand() && interaction.commandName === "panel") {
     const subcommand = interaction.options.getSubcommand();
+
+    if (subcommand === "firebase") {
+      await handleFirebasePanel(interaction);
+      return;
+    }
 
     if (subcommand === "open") {
       const categories = loadCategories();
@@ -730,6 +778,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
     await interaction.update(renderOne(categories, catIdx, index));
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId === "fb_generate") {
+    await handleGenerateButton(interaction);
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId === "ls_trap") {
+    await lsadmin.onTrapClick(interaction);
     return;
   }
 

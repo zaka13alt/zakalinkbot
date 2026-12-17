@@ -3,7 +3,8 @@ require("dotenv").config();
 const {
   REST,
   Routes,
-  SlashCommandBuilder
+  SlashCommandBuilder,
+  PermissionFlagsBits
 } = require("discord.js");
 
 const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
@@ -56,6 +57,11 @@ const panelCommand = new SlashCommandBuilder()
           .setDescription("Category the link is in.")
           .setRequired(true)
       )
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName("firebase")
+      .setDescription("Post the public Generate-link panel for fresh zaka Firebase links.")
   );
 
 const helpCommand = new SlashCommandBuilder()
@@ -175,7 +181,58 @@ const freednsCommand = new SlashCommandBuilder()
 
 const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
 
-const allCommands = [panelCommand, helpCommand, categoryCommand, securlycheckCommand, lightspeedcheckCommand, lightspeedaicheckCommand, checkallCommand, freednsCommand];
+const configCommand = new SlashCommandBuilder()
+  .setName("config")
+  .setDescription("Configure the Lightspeed-admin quarantine (Loser role + jail channel).")
+  .setDMPermission(false)
+  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+  .addSubcommand((s) =>
+    s.setName("setup").setDescription("Create the Loser role + jail channel and lock the server down.")
+  )
+  .addSubcommand((s) =>
+    s.setName("add").setDescription("Quarantine a user: strip roles, add Loser, lock to the jail.")
+      .addUserOption((o) => o.setName("user").setDescription("The user to quarantine.").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("release").setDescription("Release a quarantined user and restore their roles.")
+      .addUserOption((o) => o.setName("user").setDescription("The user to release.").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("channel").setDescription("Set which channel is the quarantine jail.")
+      .addChannelOption((o) => o.setName("channel").setDescription("The quarantine channel.").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("setchannel").setDescription("Set the jail channel AND re-lock the server so they can only see/talk there.")
+      .addChannelOption((o) => o.setName("channel").setDescription("The only channel jailed users may see.").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("role").setDescription("Set which role is the Loser role.")
+      .addRoleOption((o) => o.setName("role").setDescription("The Loser role.").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("keywords").setDescription("Set the name keywords that auto-flag Lightspeed admins.")
+      .addStringOption((o) => o.setName("words").setDescription("Comma-separated keywords.").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("auto").setDescription("Turn automatic detection on or off.")
+      .addBooleanOption((o) => o.setName("enabled").setDescription("Enable auto-detection?").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("trap").setDescription("Post a honeypot 'links' button here; suspicious clickers get auto-jailed.")
+  )
+  .addSubcommand((s) =>
+    s.setName("grabgate").setDescription("Toggle auto-jailing fresh/Lightspeed-role accounts that grab links.")
+      .addBooleanOption((o) => o.setName("enabled").setDescription("Screen link grabs?").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("grabage").setDescription("Account-age (days) under which a link-grabber is treated as suspicious.")
+      .addIntegerOption((o) => o.setName("days").setDescription("Account-age threshold in days (default 60).").setRequired(true))
+  )
+  .addSubcommand((s) =>
+    s.setName("status").setDescription("Show the current quarantine configuration.")
+  );
+
+const allCommands = [panelCommand, helpCommand, categoryCommand, securlycheckCommand, lightspeedcheckCommand, lightspeedaicheckCommand, checkallCommand, freednsCommand, configCommand];
 function dmReady(cmds) {
   return cmds.map((c) => {
     const j = c.toJSON();

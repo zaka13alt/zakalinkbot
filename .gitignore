@@ -1,3 +1,6 @@
 node_modules/
 .env
 links.json
+genlib.js
+genzakacdn.js
+deploy-genzakacdn.js
