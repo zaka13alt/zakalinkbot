@@ -201,6 +201,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isChatInputCommand() && interaction.commandName === "config") {
     try { return await lsadmin.handleConfig(interaction); }
     catch (e) {
+      console.error("[config]", e && e.stack || e);
       try { const m = String(e && e.message || e).slice(0, 1800);
         if (interaction.deferred || interaction.replied) await interaction.editReply("config error: " + m);
         else await interaction.reply({ content: "config error: " + m, ephemeral: true }); } catch {}

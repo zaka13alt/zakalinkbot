@@ -252,7 +252,8 @@ async function handleConfig(interaction) {
     return;
   }
   const sub = interaction.options.getSubcommand();
-  const guild = interaction.guild;
+  const guild = interaction.guild || (interaction.guildId ? await interaction.client.guilds.fetch(interaction.guildId).catch(() => null) : null);
+  if (!guild || !guild.id) { await interaction.reply({ content: "Couldn't resolve this server — try again in a moment.", ephemeral: true }); return; }
 
   if (sub === "setup") {
     await interaction.deferReply({ ephemeral: true });
@@ -276,7 +277,8 @@ async function handleConfig(interaction) {
   const cfg = getCfg(guild.id);
 
   if (sub === "add") {
-    const user = interaction.options.getUser("user", true);
+    const user = interaction.options.getUser("user");
+    if (!user || !user.id) { await interaction.reply({ content: "Couldn't read that user.", ephemeral: true }); return; }
     if (!cfg || !cfg.loserRoleId) { await interaction.reply({ content: "Run `/config setup` first.", ephemeral: true }); return; }
     await interaction.deferReply({ ephemeral: true });
     let member;
@@ -288,7 +290,8 @@ async function handleConfig(interaction) {
   }
 
   if (sub === "release") {
-    const user = interaction.options.getUser("user", true);
+    const user = interaction.options.getUser("user");
+    if (!user || !user.id) { await interaction.reply({ content: "Couldn't read that user.", ephemeral: true }); return; }
     if (!cfg || !cfg.loserRoleId) { await interaction.reply({ content: "Run `/config setup` first.", ephemeral: true }); return; }
     await interaction.deferReply({ ephemeral: true });
     let member;
@@ -299,7 +302,8 @@ async function handleConfig(interaction) {
   }
 
   if (sub === "channel" || sub === "setchannel") {
-    const chan = interaction.options.getChannel("channel", true);
+    const chan = interaction.options.getChannel("channel");
+    if (!chan || !chan.id) { await interaction.reply({ content: "Couldn't read that channel — pick a normal text channel I can see.", ephemeral: true }); return; }
     const cur = getCfg(guild.id) || {};
     if (!cur.loserRoleId) { await interaction.reply({ content: "Run `/config setup` first so the Loser role exists.", ephemeral: true }); return; }
     await interaction.deferReply({ ephemeral: true });
@@ -311,7 +315,8 @@ async function handleConfig(interaction) {
   }
 
   if (sub === "role") {
-    const role = interaction.options.getRole("role", true);
+    const role = interaction.options.getRole("role");
+    if (!role || !role.id) { await interaction.reply({ content: "Couldn't read that role — pick an existing role.", ephemeral: true }); return; }
     setCfg(guild.id, { loserRoleId: role.id });
     await interaction.reply({ content: `Loser role set to <@&${role.id}>. Re-run \`/config setup\` to re-apply the lockdown.`, ephemeral: true });
     return;
